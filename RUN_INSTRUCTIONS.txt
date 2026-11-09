@@ -165,6 +165,14 @@ CVST_SCAN_RUNNER=thread, or start Redis and the worker.
 Run the app once manually first (section 3) so the virtualenv,
 dependencies and .env already exist.
 
+----- WINDOWS: one-click autorun ------------------------------------
+  Double-click  scripts\install-autorun.bat
+  It registers a Task Scheduler job "CVST" that runs start-cvst.bat
+  about 30 seconds after you log in (no administrator rights needed;
+  it falls back to the Startup folder if Task Scheduler refuses).
+  Remove it with  scripts\uninstall-autorun.bat
+  The manual options below do the same thing by hand.
+
 ----- WINDOWS: Task Scheduler ---------------------------------------
 Option A - command line (run Command Prompt as your normal user):
 
