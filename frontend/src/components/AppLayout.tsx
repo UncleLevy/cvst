@@ -1,5 +1,6 @@
 import { Crosshair, LayoutDashboard, LogOut, ShieldAlert, type LucideIcon } from "lucide-react";
 import { NavLink, Outlet } from "react-router-dom";
+import PageTransition from "@/components/PageTransition";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 
@@ -107,7 +108,9 @@ export default function AppLayout() {
           </nav>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
-          <Outlet />
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
     </div>

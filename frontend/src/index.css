@@ -63,6 +63,42 @@
   }
 }
 
+/* Page transitions. Only opacity/transform are animated, so they stay cheap. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes auth-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-stagger > * {
+  animation: page-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.page-stagger > :nth-child(2) { animation-delay: 0.04s; }
+.page-stagger > :nth-child(3) { animation-delay: 0.08s; }
+.page-stagger > :nth-child(4) { animation-delay: 0.12s; }
+.page-stagger > :nth-child(5) { animation-delay: 0.16s; }
+.page-stagger > :nth-child(n + 6) { animation-delay: 0.2s; }
+
+.auth-enter {
+  animation: auth-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
