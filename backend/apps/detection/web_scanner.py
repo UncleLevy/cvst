@@ -68,6 +68,11 @@ def fetch(url: str, method: str = "GET", verify: bool = True, follow: bool = Tru
     return result
 
 
+def _netloc(host: str) -> str:
+    """Host as it must appear in a URL: IPv6 literals need square brackets."""
+    return f"[{host}]" if ":" in host and not host.startswith("[") else host
+
+
 def _origin(url: str) -> tuple[str, str, int]:
     p = urlparse(url)
     scheme = p.scheme
@@ -80,7 +85,7 @@ def candidate_urls(target) -> list[str]:
         return [target.value]
     if target.target_type == "network":
         raise ValueError("Web scans need a URL, hostname or IP address, not a network range.")
-    host = f"[{target.value}]" if ":" in target.value else target.value
+    host = _netloc(target.value)
     return [f"https://{host}", f"http://{host}"]
 
 
@@ -294,14 +299,14 @@ def run_web_scan(target) -> list[dict]:
             findings += check_tls(host, port)
             # Does plain HTTP upgrade to HTTPS?
             try:
-                plain = fetch(f"http://{host}:80/", follow=False, verify=False)
+                plain = fetch(f"http://{_netloc(host)}:80/", follow=False, verify=False)
                 loc = plain.headers.get("Location", "")
                 if not (plain.status in (301, 302, 307, 308) and loc.startswith("https://")):
                     findings.append(_finding(
                         "HTTP does not redirect to HTTPS", "low",
                         "The site answers on plain HTTP without redirecting, so users may stay on an unencrypted connection.",
                         "Redirect all HTTP requests to HTTPS (and add HSTS).",
-                        evidence=f"GET http://{host}/ → HTTP {plain.status}", port=80, service="http",
+                        evidence=f"GET http://{_netloc(host)}/ → HTTP {plain.status}", port=80, service="http",
                     ))
             except (requests.RequestException, ValueError):
                 pass  # port 80 closed is fine

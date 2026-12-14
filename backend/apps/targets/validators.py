@@ -13,8 +13,11 @@ HOSTNAME_RE = re.compile(
     r"(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
 )
 
-# Largest IPv4 range accepted (/16 = 65,536 addresses).
+# Largest ranges accepted. IPv4 /16 = 65,536 addresses. Nmap cannot take IPv6 CIDR
+# ranges, so CVST expands them itself; /120 = 256 addresses keeps that practical.
+# (Sweeping a whole /64 is infeasible; scan known addresses or hostnames instead.)
 MIN_IPV4_PREFIX = 16
+MIN_IPV6_PREFIX = 120
 
 
 def validate_target_value(target_type: str, value: str) -> str:
@@ -28,17 +31,23 @@ def validate_target_value(target_type: str, value: str) -> str:
         raise ValueError("Value must not contain whitespace.")
 
     if target_type == "ip":
+        if "%" in value:
+            raise ValueError("IPv6 zone identifiers (fe80::1%eth0) are not supported.")
         try:
-            ipaddress.ip_address(value)
+            # Canonical form (lower-case, zeros compressed) so duplicates are recognisable.
+            value = str(ipaddress.ip_address(value.strip("[]")))
         except ValueError:
-            raise ValueError("Enter a valid IPv4 or IPv6 address.") from None
+            raise ValueError("Enter a valid IPv4 or IPv6 address, e.g. 192.168.1.10 or 2001:db8::1.") from None
     elif target_type == "network":
         try:
             net = ipaddress.ip_network(value, strict=False)
         except ValueError:
-            raise ValueError("Enter a valid network range in CIDR form, e.g. 192.168.1.0/24.") from None
-        if net.version == 4 and net.prefixlen < MIN_IPV4_PREFIX:
-            raise ValueError(f"Network range too large; use /{MIN_IPV4_PREFIX} or smaller.")
+            raise ValueError(
+                "Enter a valid network range in CIDR form, e.g. 192.168.1.0/24 or 2001:db8::/120."
+            ) from None
+        limit = MIN_IPV4_PREFIX if net.version == 4 else MIN_IPV6_PREFIX
+        if net.prefixlen < limit:
+            raise ValueError(f"Network range too large; use /{limit} or smaller for IPv{net.version}.")
         value = str(net)
     elif target_type == "hostname":
         if not HOSTNAME_RE.match(value):

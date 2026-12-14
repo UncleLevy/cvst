@@ -105,7 +105,7 @@ export default function Targets() {
                       {TARGET_TYPES.find((t) => t.value === target.target_type)?.label ?? target.target_type}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 font-mono text-xs text-slate-600">{target.value}</td>
+                  <td className="break-all px-5 py-3.5 font-mono text-xs text-slate-600">{target.value}</td>
                   <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500">
                     {new Date(target.created_at).toLocaleDateString(undefined, {
                       day: "2-digit",

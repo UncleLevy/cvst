@@ -69,10 +69,17 @@ Scans are **real by default** (`CVST_REAL_SCANS=True`):
 
 Every finding records what was observed (**evidence**), a **recommendation** and **references**. Click any finding to see them. Severity for exposure findings is a rating, not a CVSS score, so their CVSS shows "Not scored"; only CVE-matched findings carry a CVSS value.
 
+IPv6:
+- Targets can be IPv6 addresses (`2001:db8::1`), ranges up to /120 (`2001:db8::/120`, 256 addresses) and URLs with IPv6 literals (`https://[2001:db8::1]/`). IPv6 addresses are stored in canonical form.
+- Nmap cannot take IPv6 CIDR ranges, so CVST expands them itself. A whole /64 cannot realistically be swept; scan known addresses or hostnames.
+- A hostname with both A and AAAA records is scanned over **both** families (by resolved IP), so IPv6-only exposure shows up; findings from IPv6 are tagged `[IPv6]`. If nothing answers over IPv6 you get an informational "No response over IPv6" finding instead of a silent empty result.
+- The machine running CVST needs IPv6 connectivity to reach IPv6 targets (test with `ping -6` or `curl -6`).
+- Guards understand IPv6: link-local (`fe80::/10`), AWS IPv6 metadata (`fd00:ec2::254`) and addresses that wrap an IPv4 address (IPv4-mapped `::ffff:a.b.c.d`, NAT64, 6to4, Teredo) are judged by the IPv4 address they point at, so `::ffff:169.254.169.254` is refused.
+
 Safeguards:
 - Launching a scan requires ticking "I own this target or have written permission to test it" (stored on the scan).
 - Loopback addresses are refused unless `CVST_ALLOW_LOOPBACK_TARGETS=True`, and link-local/cloud-metadata (169.254.x.x) addresses are always refused. Private LAN ranges are allowed. Web redirects are re-checked at every hop.
-- Target values are validated (type-checked, no whitespace or leading dashes, IPv4 ranges capped at /16).
+- Target values are validated (type-checked, no whitespace or leading dashes, IPv4 ranges capped at /16, IPv6 ranges at /120).
 
 Set `CVST_REAL_SCANS=False` for demo mode: clearly labelled `[SIMULATED]` findings, nothing sent to the target. **Only scan systems you own or have explicit written permission to test.**
 

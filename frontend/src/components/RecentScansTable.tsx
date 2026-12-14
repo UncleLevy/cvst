@@ -91,7 +91,7 @@ export default function RecentScansTable({ scans, total, loading, onRestart }: R
                       <p className="max-w-[180px] truncate text-xs font-medium text-slate-700">
                         {scan.target_detail?.name}
                       </p>
-                      <p className="max-w-[180px] truncate font-mono text-[11px] text-slate-500">
+                      <p className="max-w-[180px] truncate font-mono text-[11px] text-slate-500" title={scan.target_detail?.value}>
                         {scan.target_detail?.value}
                       </p>
                     </td>
