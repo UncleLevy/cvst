@@ -6,9 +6,15 @@ against systems you own or are explicitly authorised to test.
 `run_nmap_discovery` returns a list of finding dicts (see apps.scans.tasks);
 it never writes to the database itself, which keeps it easy to test.
 """
-from .guards import assert_scannable
+import ipaddress
+
+from .guards import assert_scannable, resolve_addresses
 
 NMAP_ARGS = "-sV -T4 --top-ports 100 --host-timeout 180s"
+
+# Nmap does not accept IPv6 CIDR ranges, so CVST expands them. Hard cap (defence in depth;
+# the target validator already limits IPv6 ranges to /120).
+MAX_RANGE_HOSTS = 1024
 
 NMAP_REF = "https://nmap.org/book/man-version-detection.html"
 
@@ -134,9 +140,10 @@ def findings_from_scan(nm) -> list[dict]:
                 banner = " ".join(p for p in (product, version, info.get("extrainfo", "")) if p).strip()
                 evidence = f"{host} {port}/{proto} open {name}" + (f" — {banner}" if banner else "")
 
-                title = f"Open port {port}/{proto} ({name})"
+                family = " [IPv6]" if ":" in host else ""
+                title = f"Open port {port}/{proto} ({name}){family}"
                 if product:
-                    title = f"Open port {port}/{proto} — {product} {version}".rstrip()
+                    title = f"Open port {port}/{proto} — {product} {version}".rstrip() + family
                 findings.append({
                     "title": title,
                     "severity": "info",
@@ -157,7 +164,7 @@ def findings_from_scan(nm) -> list[dict]:
                 if risky:
                     r_title, r_sev, r_desc, r_fix = risky
                     findings.append({
-                        "title": f"{r_title} on port {port}",
+                        "title": f"{r_title} on port {port}{family}",
                         "severity": r_sev,
                         "cvss_score": None,
                         "port": port,
@@ -187,8 +194,47 @@ def findings_from_scan(nm) -> list[dict]:
     return findings
 
 
+def plan_scans(target_value: str) -> list[tuple[str, bool]]:
+    """Work out the Nmap jobs for a target as (hosts, is_ipv6) pairs.
+
+    * IP address   -> one job in its own family.
+    * IPv4 range   -> one job; Nmap handles CIDR natively.
+    * IPv6 range   -> addresses expanded here (Nmap has no IPv6 CIDR support).
+    * Hostname     -> one job per address family it resolves to, scanned by IP so the
+      IPv4 and IPv6 exposure of a dual-stack host are both covered.
+    """
+    if "/" in target_value:
+        net = ipaddress.ip_network(target_value, strict=False)
+        if net.version == 4:
+            return [(target_value, False)]
+        if net.num_addresses > MAX_RANGE_HOSTS:
+            raise ValueError(f"IPv6 range {net} is too large to scan ({net.num_addresses} addresses).")
+        return [(" ".join(str(h) for h in net.hosts()), True)]
+    try:
+        ip = ipaddress.ip_address(target_value.strip("[]"))
+        return [(str(ip), ip.version == 6)]
+    except ValueError:
+        pass
+    addresses = resolve_addresses(target_value)
+    return [(addresses[v], v == 6) for v in (4, 6) if v in addresses]
+
+
+def _no_response_finding(hosts: str, target_value: str) -> dict:
+    shown = target_value if len(hosts) > 60 else hosts
+    return {
+        "title": "No response over IPv6", "severity": "info", "cvss_score": None, "port": None, "service": "",
+        "description": (
+            "Nothing answered on IPv6. The host may be down, filtered, or have no IPv6 address, or the machine "
+            "running CVST may have no IPv6 connectivity (check with `ping -6` or `curl -6`)."
+        ),
+        "evidence": f"Nmap -6 scan of {shown} found no hosts up.",
+        "recommendation": "If you expected IPv6 service, verify the host's AAAA record, firewall rules and this server's IPv6 route.",
+        "references": [], "cve_id": "",
+    }
+
+
 def run_nmap_discovery(target_value: str) -> list[dict]:
-    """Run service detection against `target_value`; return finding dicts."""
+    """Run service detection against `target_value` (IPv4 and/or IPv6); return finding dicts."""
     import nmap  # imported lazily: optional dependency
 
     # Defence in depth: values are validated when a Target is saved, but never
@@ -196,14 +242,24 @@ def run_nmap_discovery(target_value: str) -> list[dict]:
     if not target_value or target_value.startswith("-") or any(c.isspace() for c in target_value):
         raise ValueError(f"Refusing to scan invalid target value: {target_value!r}")
     assert_scannable(target_value)
+    jobs = plan_scans(target_value)
+    if not jobs:
+        raise RuntimeError(f"{target_value} did not resolve to any address.")
 
-    try:
-        nm = nmap.PortScanner()
-        nm.scan(hosts=target_value, arguments=NMAP_ARGS)
-    except nmap.PortScannerError as exc:
-        raise RuntimeError(
-            "Nmap is not installed or could not run. Install it (e.g. `sudo apt install nmap`) "
-            f"and make sure it is on PATH. Details: {exc}"
-        ) from exc
-
-    return findings_from_scan(nm)
+    findings: list[dict] = []
+    for hosts, ipv6 in jobs:
+        for addr in hosts.split():  # a resolved address must pass the same guard as the original
+            assert_scannable(addr)
+        try:
+            nm = nmap.PortScanner()
+            nm.scan(hosts=hosts, arguments=NMAP_ARGS + (" -6" if ipv6 else ""))
+        except nmap.PortScannerError as exc:
+            raise RuntimeError(
+                "Nmap is not installed or could not run. Install it (e.g. `sudo apt install nmap`) "
+                f"and make sure it is on PATH. Details: {exc}"
+            ) from exc
+        job_findings = findings_from_scan(nm)
+        if ipv6 and not nm.all_hosts():
+            job_findings.append(_no_response_finding(hosts, target_value))
+        findings += job_findings
+    return findings

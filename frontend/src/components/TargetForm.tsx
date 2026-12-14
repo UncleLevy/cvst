@@ -4,10 +4,10 @@ import api, { errorMessage } from "@/api/client";
 import type { TargetType } from "@/types";
 
 export const TARGET_TYPES: { value: TargetType; label: string; placeholder: string }[] = [
-  { value: "ip", label: "IP address", placeholder: "192.168.1.10" },
+  { value: "ip", label: "IP address", placeholder: "192.168.1.10 or 2001:db8::1" },
   { value: "hostname", label: "Hostname", placeholder: "server.example.com" },
   { value: "url", label: "URL", placeholder: "https://example.com" },
-  { value: "network", label: "Network range", placeholder: "192.168.1.0/24" },
+  { value: "network", label: "Network range", placeholder: "192.168.1.0/24 or 2001:db8::/120" },
 ];
 
 export default function TargetForm({ onCreated }: { onCreated: () => void | Promise<void> }) {
